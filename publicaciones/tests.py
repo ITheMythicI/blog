@@ -12,6 +12,11 @@ class PruebasBlog(TestCase):
             email="prueba@ejemplo.mx",
             password="secreto",
         )
+        cls.otro_usuario = get_user_model().objects.create_user(
+            username="otrousuario",
+            email="otro@ejemplo.mx",
+            password="secreto",
+        )
         cls.publicacion = Publicacion.objects.create(
             titulo="Un buen título",
             autor=cls.usuario,
@@ -39,6 +44,16 @@ class PruebasBlog(TestCase):
         self.assertContains(respuesta, "Un contenido muy interesante.")
         self.assertTemplateUsed(respuesta, "inicio.html")
 
+    def test_mensaje_inicio_segun_sesion(self):
+        respuesta_sin_sesion = self.client.get(reverse("inicio"))
+        self.assertContains(respuesta_sin_sesion, reverse("registro"))
+        self.assertContains(respuesta_sin_sesion, "Regístrate gratis")
+
+        self.client.force_login(self.usuario)
+        respuesta_con_sesion = self.client.get(reverse("inicio"))
+        self.assertContains(respuesta_con_sesion, reverse("publicacion_nueva"))
+        self.assertContains(respuesta_con_sesion, "Escribir una publicación nueva")
+
     def test_vista_detalle(self):
         respuesta = self.client.get(
             reverse("publicacion_detalle", kwargs={"pk": self.publicacion.pk})
@@ -48,6 +63,25 @@ class PruebasBlog(TestCase):
         self.assertEqual(sin_respuesta.status_code, 404)
         self.assertContains(respuesta, "Un buen título")
         self.assertTemplateUsed(respuesta, "publicacion_detalle.html")
+
+    def test_botones_editar_y_eliminar_solo_para_autor(self):
+        url_detalle = reverse("publicacion_detalle", kwargs={"pk": self.publicacion.pk})
+        url_editar = reverse("publicacion_editar", kwargs={"pk": self.publicacion.pk})
+        url_eliminar = reverse(
+            "publicacion_eliminar", kwargs={"pk": self.publicacion.pk}
+        )
+
+        # Autor sí ve los botones
+        self.client.force_login(self.usuario)
+        respuesta_autor = self.client.get(url_detalle)
+        self.assertContains(respuesta_autor, url_editar)
+        self.assertContains(respuesta_autor, url_eliminar)
+
+        # Otro usuario no ve los botones
+        self.client.force_login(self.otro_usuario)
+        respuesta_otro = self.client.get(url_detalle)
+        self.assertNotContains(respuesta_otro, url_editar)
+        self.assertNotContains(respuesta_otro, url_eliminar)
 
     def test_enlace_volver_al_inicio_en_detalle(self):
         respuesta = self.client.get(
@@ -65,23 +99,29 @@ class PruebasBlog(TestCase):
         self.assertContains(respuesta, "Erick Gabriel Pérez Castro")
         self.assertContains(respuesta, 'rel="icon"')
 
-    def test_enlace_editar_en_inicio(self):
+    def test_enlace_editar_en_inicio_para_autor(self):
+        self.client.force_login(self.usuario)
         respuesta = self.client.get(reverse("inicio"))
         url_editar = reverse("publicacion_editar", kwargs={"pk": self.publicacion.pk})
         self.assertContains(respuesta, f'<a href="{url_editar}">Editar</a>', html=True)
 
+    def test_crear_publicacion_requiere_sesion(self):
+        respuesta = self.client.get(reverse("publicacion_nueva"))
+        self.assertRedirects(respuesta, "/cuentas/login/?next=/publicacion/nueva/")
+
     def test_formulario_crear_muestra_texto_ayuda(self):
+        self.client.force_login(self.usuario)
         respuesta = self.client.get(reverse("publicacion_nueva"))
         self.assertEqual(respuesta.status_code, 200)
         self.assertTemplateUsed(respuesta, "publicacion_nueva.html")
         self.assertContains(respuesta, "Máximo 200 caracteres.")
 
     def test_vista_crear_publicacion(self):
+        self.client.force_login(self.usuario)
         respuesta = self.client.post(
             reverse("publicacion_nueva"),
             {
                 "titulo": "Nuevo título",
-                "autor": self.usuario.id,
                 "contenido": "Nuevo texto",
             },
         )
@@ -89,17 +129,20 @@ class PruebasBlog(TestCase):
         publicacion = Publicacion.objects.get(titulo="Nuevo título")
         self.assertRedirects(respuesta, publicacion.get_absolute_url())
         self.assertEqual(publicacion.contenido, "Nuevo texto")
+        self.assertEqual(publicacion.autor, self.usuario)
 
     def test_vista_crear_publicacion_sin_titulo(self):
+        self.client.force_login(self.usuario)
         respuesta = self.client.post(
             reverse("publicacion_nueva"),
-            {"titulo": "", "autor": self.usuario.id, "contenido": "Nuevo texto"},
+            {"titulo": "", "contenido": "Nuevo texto"},
         )
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Este campo es obligatorio.")
         self.assertEqual(Publicacion.objects.count(), 1)
 
     def test_vista_editar_publicacion(self):
+        self.client.force_login(self.usuario)
         respuesta = self.client.post(
             reverse("publicacion_editar", kwargs={"pk": self.publicacion.pk}),
             {"titulo": "Título actualizado", "contenido": "Texto actualizado"},
@@ -109,7 +152,18 @@ class PruebasBlog(TestCase):
         self.assertEqual(self.publicacion.titulo, "Título actualizado")
         self.assertEqual(self.publicacion.contenido, "Texto actualizado")
 
+    def test_eliminar_publicacion_requiere_sesion(self):
+        url_eliminar = reverse(
+            "publicacion_eliminar", kwargs={"pk": self.publicacion.pk}
+        )
+        respuesta_get = self.client.get(url_eliminar)
+        self.assertRedirects(respuesta_get, f"/cuentas/login/?next={url_eliminar}")
+        respuesta_post = self.client.post(url_eliminar)
+        self.assertRedirects(respuesta_post, f"/cuentas/login/?next={url_eliminar}")
+        self.assertTrue(Publicacion.objects.filter(pk=self.publicacion.pk).exists())
+
     def test_vista_eliminar_publicacion_get_no_borra(self):
+        self.client.force_login(self.usuario)
         respuesta = self.client.get(
             reverse("publicacion_eliminar", kwargs={"pk": self.publicacion.pk})
         )
@@ -118,6 +172,7 @@ class PruebasBlog(TestCase):
         self.assertTrue(Publicacion.objects.filter(pk=self.publicacion.pk).exists())
 
     def test_vista_eliminar_publicacion(self):
+        self.client.force_login(self.usuario)
         respuesta = self.client.post(
             reverse("publicacion_eliminar", kwargs={"pk": self.publicacion.pk})
         )
