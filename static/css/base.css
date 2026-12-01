@@ -18,15 +18,35 @@ header {
   padding: 12px 32px;
 }
 
-header nav a {
+header nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   color: #ffffff;
-  margin-left: 16px;
+}
+
+header nav a,
+header nav .enlace {
+  color: #ffffff;
   font-weight: 500;
   text-decoration: none;
 }
 
-header nav a:hover {
+header nav a:hover,
+header nav .enlace:hover {
   text-decoration: underline;
+}
+
+header nav form {
+  margin: 0;
+}
+
+.enlace {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
 }
 
 .marca {
@@ -50,6 +70,29 @@ main {
 
 h1 {
   color: #24467b;
+}
+
+.aviso-sesion {
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 12px 20px;
+  margin-bottom: 24px;
+  color: #0c4a6e;
+}
+
+.aviso-sesion p {
+  margin: 0;
+}
+
+.aviso-sesion a {
+  color: #24467b;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.aviso-sesion a:hover {
+  text-decoration: underline;
 }
 
 .publicacion {
@@ -81,6 +124,7 @@ h1 {
   padding: 20px 24px;
 }
 
+.formulario > div,
 .formulario .campo {
   margin-bottom: 16px;
 }
@@ -106,7 +150,7 @@ h1 {
   display: block;
   margin-top: 4px;
   color: #64748b;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .errorlist {
